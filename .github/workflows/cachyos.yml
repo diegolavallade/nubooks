@@ -1,0 +1,36 @@
+name: Nubooks CachyOS
+on:
+  push:
+    branches: [build/cachyos]
+    paths: ['packaging/cachyos/PKGBUILD', '.github/workflows/cachyos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: archlinux:base-devel
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --needed --noconfirm git rust nodejs npm desktop-file-utils gtk3 webkit2gtk-4.1 librsvg openssl xdotool
+          useradd -m builder
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and check native package
+        run: |
+          install -o builder -g builder -m644 packaging/cachyos/PKGBUILD /home/builder/PKGBUILD
+          su - builder -c 'makepkg --cleanbuild --noconfirm'
+          cp /home/builder/nubooks-*.pkg.tar.zst .
+          pacman -U --noconfirm nubooks-*.pkg.tar.zst
+          pacman -Qk nubooks
+          sha256sum nubooks-*.pkg.tar.zst > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nubooks-CachyOS-x86_64
+          path: |
+            nubooks-*.pkg.tar.zst
+            SHA256SUMS
+          if-no-files-found: error
