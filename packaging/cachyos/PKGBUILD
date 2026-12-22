@@ -1,0 +1,59 @@
+pkgname=nubooks
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="Lector y biblioteca de EPUB"
+arch=('x86_64')
+url="https://github.com/diegolavallade/nubooks"
+license=('MIT')
+depends=(gtk3 webkit2gtk-4.1 librsvg openssl xdotool)
+makedepends=(git cargo nodejs npm desktop-file-utils)
+options=('!lto' '!debug')
+_commit=5ec783b5b7729d5c8ed36f65a4acbddbdf891023
+source=("nubooks::git+$url.git#commit=$_commit")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/nubooks"
+  test "$(git rev-parse HEAD)" = "$_commit"
+  unset FIGMA_PUBLIC_URL NODE_ENV
+  export CARGO_TARGET_DIR="$srcdir/target"
+  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
+  npm install --prefix "$srcdir/tools" --no-audit --no-fund --ignore-scripts pnpm@10.34.3
+  export PATH="$srcdir/tools/node_modules/.bin:$PATH"
+  pnpm install --frozen-lockfile
+  pnpm exec tauri build --no-bundle -- --locked
+  cat > "$srcdir/nubooks.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Nubooks
+Comment=Read and organize EPUB books
+Comment[es]=Lee y organiza tus libros EPUB
+Exec=nubooks
+Icon=nubooks
+Terminal=false
+Categories=Office;Viewer;
+Keywords=EPUB;reader;books;libros;lectura;
+StartupWMClass=nubooks
+DESKTOP
+}
+
+check() {
+  desktop-file-validate "$srcdir/nubooks.desktop"
+  test -x "$srcdir/target/release/nubooks"
+  ldd "$srcdir/target/release/nubooks" > "$srcdir/deps.txt"
+  if grep 'not found' "$srcdir/deps.txt"; then return 1; fi
+}
+
+package() {
+  cd "$srcdir/nubooks"
+  install -Dm755 "$srcdir/target/release/nubooks" "$pkgdir/usr/bin/nubooks"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/nubooks/LICENSE"
+  install -Dm644 "$srcdir/nubooks.desktop" "$pkgdir/usr/share/applications/nubooks.desktop"
+  local size
+  for size in 32 128; do
+    install -Dm644 "src-tauri/icons/${size}x${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/nubooks.png"
+  done
+  install -Dm644 src-tauri/icons/128x128@2x.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/nubooks.png"
+}
